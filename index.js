@@ -70,11 +70,12 @@ const I18N = {
         in_progress: 'In progress', play_hint: 'Play out the situation in chat, then choose the outcome',
         insert_event: 'Insert event into chat', insert_title: 'Insert the event text into the input field',
         sealed: 'Sealed letter',
+        st_now: 'Now in this chat', st_off: 'Switched off — nothing is tracked.', st_nochat: 'Open a chat to see its backpack and events.', st_bag: 'Backpack: {n} item(s), weight {w} / {cap}', st_coins: 'coins: {n}', st_letter: 'a letter is waiting', st_next: 'next event in ~{n} message(s)',
         set_title: 'RPG Engine (Inventory & Events)', set_enable: 'Enable Module',
         give_to: 'Give to a character', give_who: 'Give to:', give_none: 'Nobody to give it to (turn on the Character tab in RPG Status Bar + Bonds).', give_full: 'No free pocket.',
         sec_api: 'Connection', sec_events: 'Events', sec_bag: 'Backpack', sec_chat: 'In the chat',
         set_event_every: 'Event every', set_to: 'to', set_depth: 'Context injection depth:', set_inchat: 'Insert in chat', set_depth_off: 'Works with "Insert in chat"',
-        set_lang: 'Language:', set_url: 'URL', set_key: 'API Key', set_model: 'Model',
+        set_lang: 'Language:', set_url: 'URL', set_key: 'API Key', set_model: 'Model', set_via_hub: 'The suite writes through Tavern\'s own connection — chosen in the Suite Hub. The fields below are not used; choose «My own» there to type an address.',
         toast_restore: 'Backpack restored from the chat backup!',
         toast_starting: 'Starting items added to your backpack!',
         toast_nothing_here: 'Nothing else to find here.', toast_searching: 'Searching the area...',
@@ -115,11 +116,12 @@ const I18N = {
         in_progress: 'В процессе', play_hint: 'Отыграй ситуацию в чате, затем выбери исход',
         insert_event: 'Вставить событие в чат', insert_title: 'Вставить текст события в поле ввода',
         sealed: 'Запечатанное письмо',
+        st_now: 'Сейчас в этом чате', st_off: 'Выключен — ничего не отслеживается.', st_nochat: 'Открой чат, чтобы увидеть рюкзак и события.', st_bag: 'Рюкзак: предметов {n}, вес {w} / {cap}', st_coins: 'монет: {n}', st_letter: 'ждёт письмо', st_next: 'следующее событие — через ~{n} сообщ.',
         set_title: 'RPG Engine (инвентарь и события)', set_enable: 'Включить модуль',
         give_to: 'Отдать персонажу', give_who: 'Отдать:', give_none: 'Некому отдать (включи вкладку «Персонаж» в RPG Status Bar + Bonds).', give_full: 'Нет свободного кармана.',
         sec_api: 'Подключение', sec_events: 'События', sec_bag: 'Рюкзак', sec_chat: 'В чате',
         set_event_every: 'Событие каждые', set_to: 'до', set_depth: 'Глубина вставки в контекст:', set_inchat: 'Вставлять в чат', set_depth_off: 'Работает с «Вставлять в чат»',
-        set_lang: 'Язык:', set_url: 'URL', set_key: 'API-ключ', set_model: 'Модель',
+        set_lang: 'Язык:', set_url: 'URL', set_key: 'API-ключ', set_model: 'Модель', set_via_hub: 'Набор пишет через подключение таверны — выбрано в Хабе. Поля ниже не используются; чтобы вписать адрес, выбери там «Своя».',
         toast_restore: 'Рюкзак восстановлен из резервной копии чата!',
         toast_starting: 'Стартовые предметы добавлены в рюкзак!',
         toast_nothing_here: 'Здесь больше нечего найти.', toast_searching: 'Осматриваю местность...',
@@ -379,6 +381,9 @@ function loadSettings() {
     if (!Number.isFinite(settings.eventMaxMessages)) settings.eventMaxMessages = defaultSettings.eventMaxMessages;
     if (!Number.isFinite(settings.injectDepth)) settings.injectDepth = defaultSettings.injectDepth;
     if (!Number.isFinite(settings.carryCapacity)) settings.carryCapacity = defaultSettings.carryCapacity;
+    // The Suite Hub writes the shared connection into this same object. Kept as a copy until the first save, what the
+    // hub wrote meanwhile was overwritten by that save (a model chosen there came back as the old one).
+    extension_settings[MODULE_NAME] = settings;
 }
 
 // Old per-chat states used to live in settings forever, bloating settings.json.
@@ -485,6 +490,7 @@ function loadGameState(explicitId) {
     updateContextInjection();
     restoreMagnifyingGlasses();
     updateInventoryGrid();
+    paintEngStatus();
 }
 
 function saveGameState(immediate = true) {
@@ -495,6 +501,7 @@ function saveGameState(immediate = true) {
     if (!settings.chatStamps) settings.chatStamps = {};
     settings.chatStamps[currentChatId] = Date.now();
     saveSettings(immediate);
+    paintEngStatus();
 
     // Backup into the last message, as a copy rather than a live reference.
     const chat = context.chat;
@@ -1623,7 +1630,9 @@ function settingsHtml() {
                     <option value="ru">Русский</option>
                 </select>
             </div>
+            <div id="rpg-eng-status" class="rpg-eng-status" role="status" aria-live="polite"></div>
             ${sub(`🔌 ${t('sec_api')}`, `
+                <small id="rpg-eng-via" style="display:none; margin: 2px 0 6px; font-size: .8rem; opacity: .85;">${escapeHtml(t('set_via_hub'))}</small>
                 <input type="text" id="rpg-eng-base" class="text_pole" placeholder="${t('set_url')}" aria-label="${escapeHtml(t('set_url'))}">
                 <input type="password" id="rpg-eng-key" class="text_pole" placeholder="${t('set_key')}" aria-label="${escapeHtml(t('set_key'))}">
                 <input type="text" id="rpg-eng-model" class="text_pole" placeholder="${t('set_model')}" aria-label="${escapeHtml(t('set_model'))}">`)}
@@ -1641,6 +1650,24 @@ function settingsHtml() {
 </div>
 `; }
 
+/* (1.15.0) What the engine is doing, said in its own settings: the backpack, the coins, the next event.
+   Only reads the chat's state — nothing is asked of a model or changed. */
+function paintEngStatus() {
+    const el = document.getElementById('rpg-eng-status');
+    if (!el) return;
+    let html;
+    if (!settings.enabled) html = escapeHtml(t('st_off'));
+    else if (!stateReady || !currentChatId) html = escapeHtml(t('st_nochat'));
+    else {
+        const inv = Array.isArray(gameState.inventory) ? gameState.inventory : [];
+        const w = Math.round(inv.reduce((a, i) => a + ((typeof i.weight === 'number') ? i.weight : 1), 0) * 10) / 10;
+        const parts = [t('st_bag', { n: inv.length, w, cap: settings.carryCapacity || 50 }), t('st_coins', { n: Math.max(0, Math.round(Number(gameState.coins) || 0)) })];
+        parts.push(gameState.activeEvent ? t('st_letter') : t('st_next', { n: Math.max(1, Number(gameState.messagesUntilEvent) || 1) }));
+        html = `<b>${escapeHtml(t('st_now'))}:</b> ${parts.map(escapeHtml).join(' · ')}`;
+    }
+    el.innerHTML = html;
+}
+
 function setupUI() {
     $('#extensions_settings').append(settingsHtml());
     $('.rpg-engine-settings .rpg-engine-toggle').on('click', function() {
@@ -1650,9 +1677,15 @@ function setupUI() {
 
     $('#rpg-eng-enabled').prop('checked', settings.enabled).on('change', function() { 
         settings.enabled = this.checked; saveSettings(); 
-        renderMainUI(); loadGameState();
+        renderMainUI(); loadGameState(); paintEngStatus();
     });
     $('#rpg-eng-base').val(settings.baseUrl).on('change', function() { settings.baseUrl = $(this).val(); saveSettings(); });
+    // (1.14.8) the Suite Hub's «Tavern's model» writes a placeholder address here: said in words, not left as a riddle
+    const viaNote = () => $('#rpg-eng-via').css('display', /^https:\/\/tavern-suite\.invalid\b/.test(String(settings.baseUrl || '')) ? 'block' : 'none');
+    viaNote();
+    window.removeEventListener('rpg:hub-conn', window.__rpgEngVia || (() => { }));
+    window.__rpgEngVia = () => { $('#rpg-eng-base').val(settings.baseUrl); $('#rpg-eng-key').val(settings.apiKey); $('#rpg-eng-model').val(settings.model); viaNote(); };
+    window.addEventListener('rpg:hub-conn', window.__rpgEngVia);
     $('#rpg-eng-key').val(settings.apiKey).on('change', function() { settings.apiKey = $(this).val(); saveSettings(); });
     $('#rpg-eng-model').val(settings.model).on('change', function() { settings.model = $(this).val(); saveSettings(); });
     $('#rpg-eng-min').val(settings.eventMinMessages).on('change', function() { settings.eventMinMessages = Math.max(1, parseInt($(this).val()) || 10); $(this).val(settings.eventMinMessages); saveSettings(); });
@@ -1678,7 +1711,9 @@ function setupUI() {
         relabelEngine();
         renderQuestPanelContent();
         updateInventoryGrid();
+        paintEngStatus();
     });
+    paintEngStatus();
 }
 /* The backpack and the letter windows are built once; a language switch left their fixed words
    (title, workbench, slots, buttons) in the old language. They follow it now. */

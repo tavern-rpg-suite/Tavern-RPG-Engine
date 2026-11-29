@@ -794,3 +794,5 @@
 @media (max-width: 640px) and (prefers-reduced-motion: reduce) {
     #rpg-inventory-modal.visible { animation: none; }
 }
+/* (1.15.0) what the engine is doing now */
+.rpg-engine-settings .rpg-eng-status { font-size: .82rem; line-height: 1.45; padding: 6px 10px; margin: 0 0 8px; border-radius: 6px; background: rgba(127, 127, 127, .10); border-left: 3px solid rgba(184, 144, 47, .8); }
