@@ -796,3 +796,47 @@
 }
 /* (1.15.0) what the engine is doing now */
 .rpg-engine-settings .rpg-eng-status { font-size: .82rem; line-height: 1.45; padding: 6px 10px; margin: 0 0 8px; border-radius: 6px; background: rgba(127, 127, 127, .10); border-left: 3px solid rgba(184, 144, 47, .8); }
+
+/* (1.16.0) Attached item chips above the chat composer (#rpg-pending-bar) */
+.rpg-pending-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    width: 100%; box-sizing: border-box; padding: 6px 10px 4px;
+}
+.rpg-pending-bar[hidden] { display: none !important; }
+.rpg-pending-chip {
+    display: inline-flex; align-items: center; gap: 7px; max-width: min(320px, calc(100vw - 36px));
+    padding: 4px 8px 4px 10px; border-radius: 999px;
+    background: linear-gradient(155deg, rgba(32, 24, 38, .94), rgba(18, 13, 24, .97));
+    border: 1px solid rgba(218, 178, 102, .52);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 244, 214, .10);
+    color: #f6ebd4; font-size: 12.5px; font-weight: 600; line-height: 1.25;
+}
+.rpg-pending-chip > i { color: #e6c278; font-size: 12px; flex: none; }
+.rpg-pending-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rpg-pending-x {
+    display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; margin-left: 1px;
+    border: 0; border-radius: 50%; background: rgba(255, 255, 255, .10); opacity: 1;
+    color: #f6ebd4; font-size: 11px; cursor: pointer; flex: none;
+    transition: background .14s ease, color .14s ease, transform .12s ease;
+}
+.rpg-pending-x:hover, .rpg-pending-x:focus-visible { outline: none; background: rgba(184, 59, 74, .88); color: #fff; transform: scale(1.08); }
+
+html[data-rpgs-theme="det"] .rpg-pending-chip { background-color: #efe2c4; background-image: linear-gradient(160deg, #f4ebd4, #e7d8b4); border-color: rgba(110, 80, 35, .52); color: #2b2014; box-shadow: 0 3px 10px rgba(0, 0, 0, .28); }
+html[data-rpgs-theme="det"] .rpg-pending-chip > i { color: #6f160d; }
+html[data-rpgs-theme="det"] .rpg-pending-x { background: rgba(110, 80, 35, .14); color: #5c1109; opacity: 1; }
+html[data-rpgs-theme="det"] .rpg-pending-x:hover { background: #8f2217; color: #fffdf6; }
+
+html[data-rpgs-theme="cute"] .rpg-pending-chip { background-color: #fff0f7; background-image: linear-gradient(145deg, #fff5fa, #fce4f1); border: 1.5px solid #d8a3c5; color: #3f2350; box-shadow: 0 3px 10px rgba(60, 25, 80, .18); }
+html[data-rpgs-theme="cute"] .rpg-pending-chip > i { color: #7c3563; }
+html[data-rpgs-theme="cute"] .rpg-pending-x { background: rgba(185, 115, 160, .18); color: #64234e; opacity: 1; }
+html[data-rpgs-theme="cute"] .rpg-pending-x:hover { background: #d64f87; color: #fff; }
+
+html[data-rpgs-theme="dark"] .rpg-pending-chip { background: linear-gradient(145deg, rgba(38, 30, 56, .95), rgba(19, 14, 30, .97)); border-color: rgba(165, 147, 201, .52); color: #efe6ff; }
+html[data-rpgs-theme="dark"] .rpg-pending-chip > i { color: #cbbbf0; }
+html[data-rpgs-theme="dark"] .rpg-pending-x { background: rgba(165, 147, 201, .16); color: #efe6ff; opacity: 1; }
+html[data-rpgs-theme="dark"] .rpg-pending-x:hover { background: rgba(184, 59, 74, .88); color: #fff; }
+
+html[data-rpgs-theme="fan"] .rpg-pending-chip { background: #f2e8d0; border-color: rgba(87, 60, 34, .52); color: #2b2014; box-shadow: 0 3px 10px rgba(0, 0, 0, .28); }
+html[data-rpgs-theme="fan"] .rpg-pending-chip > i { color: #573c22; }
+html[data-rpgs-theme="fan"] .rpg-pending-x { background: rgba(87, 60, 34, .14); color: #3e2815; opacity: 1; }
+html[data-rpgs-theme="fan"] .rpg-pending-x:hover { background: #573c22; color: #f4ecd6; }

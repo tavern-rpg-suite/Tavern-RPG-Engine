@@ -89,7 +89,8 @@ const I18N = {
         toast_event_started: 'Event started! Play it out in the chat.',
         toast_event_ignored: 'You ignored the event.',
         toast_reward: 'Success! Reward received: {name}!', toast_failed: 'You failed...', toast_fail_debuff: 'A setback clings to you (debuff applied).', event_fail_debuff_name: 'Setback', event_fail_debuff_eff: 'Shaken by a recent failure — a run of bad luck and lowered footing',
-        toast_event_inserted: 'Event added to the input field — edit if you like and send.'
+        toast_event_inserted: 'Event added to the input field — edit if you like and send.',
+        pending_remove: 'Remove item', pending_added: '{name} attached to message', pending_already: '{name} is already attached'
     },
     ru: {
         btn_quests: 'Активные задания', btn_backpack: 'Рюкзак', btn_search: 'Искать предметы',
@@ -135,7 +136,8 @@ const I18N = {
         toast_event_started: 'Событие началось! Отыграй его в чате.',
         toast_event_ignored: 'Ты проигнорировал событие.',
         toast_reward: 'Успех! Получена награда: {name}!', toast_failed: 'Ты провалил...', toast_fail_debuff: 'Неудача липнет к тебе (наложен дебаф).', event_fail_debuff_name: 'Неудача', event_fail_debuff_eff: 'Выбит из колеи после провала — полоса невезения и шаткое положение',
-        toast_event_inserted: 'Событие добавлено в поле ввода — поправь при желании и отправь.'
+        toast_event_inserted: 'Событие добавлено в поле ввода — поправь при желании и отправь.',
+        pending_remove: 'Убрать предмет', pending_added: '{name} прикреплён к сообщению', pending_already: '{name} уже прикреплён'
     }
 };
 function t(key, vars) {
@@ -296,12 +298,108 @@ function applyConsumable(item, eff) {
     }
     return did;
 }
+let pendingItems = [];
+
+function pendingItemIcon(type) {
+    switch (type) {
+        case 'food': return 'fa-utensils';
+        case 'consumable': return 'fa-flask';
+        case 'weapon': return 'fa-khanda';
+        case 'armor': return 'fa-shield-halved';
+        case 'clothing': return 'fa-shirt';
+        case 'material': return 'fa-gem';
+        default: return 'fa-box-open';
+    }
+}
+
+function formatPendingTokens(list) {
+    return (list || []).map(p => p.kind === 'roll'
+        ? `*Uses: ${p.name}* [RPG_ITEM_ROLL:${p.id}]`
+        : `*${t('use_verb', { name: p.name })}${p.extra ? ` (${p.extra})` : ''}*`
+    ).join(' ');
+}
+
+function renderPendingBar() {
+    const form = document.getElementById('send_form');
+    let bar = document.getElementById('rpg-pending-bar');
+    if (form && !bar) {
+        bar = document.createElement('div');
+        bar.id = 'rpg-pending-bar';
+        bar.className = 'rpg-pending-bar';
+        bar.setAttribute('aria-live', 'polite');
+        bar.hidden = true;
+        const anchor = document.getElementById('nonQRFormItems');
+        form.insertBefore(bar, anchor || null);
+        bar.addEventListener('click', (e) => {
+            const btn = e.target.closest('.rpg-pending-x');
+            if (!btn) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const chip = btn.closest('.rpg-pending-chip');
+            if (chip) removePendingByKey(chip.dataset.key);
+        });
+    }
+    if (bar) {
+        if (!pendingItems.length) {
+            bar.innerHTML = '';
+            bar.hidden = true;
+        } else {
+            bar.innerHTML = pendingItems.map(p => {
+                const icon = pendingItemIcon(p.type);
+                const tip = p.kind === 'roll' && typeof p.chance === 'number'
+                    ? `${p.name} (${t('item_success', { chance: p.chance })})`
+                    : p.name;
+                return `<span class="rpg-pending-chip rpg-pkind-${escapeHtml(p.type || 'misc')}" data-key="${escapeHtml(p.key)}" title="${escapeHtml(tip)}"><i class="fa-solid ${icon}" aria-hidden="true"></i><span class="rpg-pending-name">${escapeHtml(p.name)}</span><button type="button" class="rpg-pending-x" title="${escapeHtml(t('pending_remove'))}" aria-label="${escapeHtml(t('pending_remove'))}: ${escapeHtml(p.name)}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></span>`;
+            }).join('');
+            bar.hidden = false;
+        }
+    }
+    window.dispatchEvent(new CustomEvent('rpg:pending-items'));
+}
+
+function removePendingByKey(key) {
+    const prev = pendingItems.length;
+    pendingItems = pendingItems.filter(p => p.key !== key);
+    if (pendingItems.length !== prev) renderPendingBar();
+}
+
+function clearPending() {
+    if (!pendingItems.length) return;
+    pendingItems = [];
+    renderPendingBar();
+}
+
+function consumePendingText() {
+    if (!pendingItems.length) return '';
+    const taken = pendingItems.slice();
+    pendingItems = [];
+    renderPendingBar();
+    return formatPendingTokens(taken);
+}
+
+function flushPendingToTextarea() {
+    if (!pendingItems.length) return false;
+    const tok = consumePendingText();
+    if (!tok) return false;
+    const ta = $('#send_textarea');
+    if (!ta.length) return false;
+    const cur = String(ta.val() || '').trimEnd();
+    ta.val(cur ? `${cur}\n${tok}` : tok).trigger('input');
+    return true;
+}
+
 function announceUseInChat(name, did) {
     if (settings.announceUse === false) return;
-    const ta = $('#send_textarea');
-    if (!ta.length) return;
-    const extra = (did && did.length) ? ` (${did.join(' ')})` : '';
-    ta.val((ta.val() || '') + ` *${t('use_verb', { name })}${extra}* `).trigger('input');
+    const nm = String(name || '').trim();
+    if (!nm) return;
+    pendingItems.push({
+        key: 'eat:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        kind: 'eat',
+        name: nm,
+        type: 'food',
+        extra: (did && did.length) ? did.join(' ') : ''
+    });
+    renderPendingBar();
 }
 async function useConsumable(item, index) {
     // fast path: the item already carries effect data
@@ -1208,6 +1306,10 @@ function updateInventoryGrid() {
     });
     grid.on('dragend.rpginv', '.rpg-item-card', function () { this.classList.remove('dragging'); });
     restoreEngScroll(keepScroll);
+    if (pendingItems.some(p => p.kind === 'roll' && !(gameState.inventory || []).some(i => i.id === p.id))) {
+        pendingItems = pendingItems.filter(p => p.kind !== 'roll' || (gameState.inventory || []).some(i => i.id === p.id));
+        renderPendingBar();
+    }
 }
 
 // "give to…": a small list of the characters under the card; one click hands the thing over
@@ -1289,10 +1391,18 @@ Output strictly JSON:
 }
 
 function useItemInChat(item) {
-    const textarea = $('#send_textarea');
-    let text = textarea.val();
-    text += ` *Uses: ${item.name}* [RPG_ITEM_ROLL:${item.id}] `;
-    textarea.val(text).trigger('input');
+    if (!item || !item.id || !settings.enabled) return;
+    const nm = String(item.name || '').trim();
+    if (!nm) return;
+    const key = 'roll:' + item.id;
+    if (pendingItems.some(p => p.key === key)) {
+        toastr.info(t('pending_already', { name: nm }));
+        renderPendingBar();
+        return;
+    }
+    pendingItems.push({ key, kind: 'roll', id: item.id, name: nm, type: item.type || 'misc', chance: item.chance });
+    renderPendingBar();
+    toastr.info(t('pending_added', { name: nm }));
 }
 
 // === REMOVING ITEMS FROM INVENTORY ===
@@ -1339,6 +1449,19 @@ eventSource.on(event_types.MESSAGE_SENT, (messageId) => {
             // Remove items from inventory PERMANENTLY
             gameState.inventory = gameState.inventory.filter(i => !usedItems.includes(i.id));
         }
+        try {
+            const mesTextEl = document.querySelector(`#chat .mes[mesid="${messageId}"] .mes_text`);
+            if (mesTextEl) {
+                const walker = document.createTreeWalker(mesTextEl, NodeFilter.SHOW_TEXT);
+                const nodes = [];
+                while (walker.nextNode()) nodes.push(walker.currentNode);
+                nodes.forEach(n => {
+                    if (/\[RPG_ITEM_ROLL:[a-zA-Z0-9]+\]/.test(n.nodeValue)) {
+                        n.nodeValue = n.nodeValue.replace(/\s*\[RPG_ITEM_ROLL:[a-zA-Z0-9]+\]/g, '');
+                    }
+                });
+            }
+        } catch (e) { /* non-fatal visual strip */ }
         saveChatDebounced(); 
         saveGameState(); 
         updateInventoryGrid();
@@ -1742,6 +1865,7 @@ jQuery(() => {
     eventSource.on(event_types.CHAT_CHANGED, (chatIdArg) => {
         // Release the previous chat's state at once: other modules react to this event too, and a
         // bridge call made before the switch completes must not save into the new chat.
+        clearPending();
         stateReady = false;
         currentChatId = null;
         pendingChatId = chatIdArg || null;
@@ -1752,6 +1876,20 @@ jQuery(() => {
             renderMainUI();
         }, 100);
     });
+
+    if (!document.documentElement.dataset.rpgEngPendingBound) {
+        document.documentElement.dataset.rpgEngPendingBound = '1';
+        document.addEventListener('click', (e) => {
+            if (!settings.enabled || !pendingItems.length) return;
+            if (e.target && e.target.closest && e.target.closest('#send_but')) flushPendingToTextarea();
+        }, true);
+        document.addEventListener('keydown', (e) => {
+            if (!settings.enabled || !pendingItems.length) return;
+            if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing && e.target && e.target.id === 'send_textarea') {
+                flushPendingToTextarea();
+            }
+        }, true);
+    }
 
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, () => { restoreMagnifyingGlasses(); });
     eventSource.on(event_types.MESSAGE_EDITED, () => { restoreMagnifyingGlasses(); });
@@ -1836,7 +1974,12 @@ window.RPG.inventory = {
     getCoins: () => (syncChat(), gameState.coins || 0),
     addCoins: (n) => { syncChat(); gameState.coins = Math.max(0, (gameState.coins || 0) + Math.round(n || 0)); saveGameState(); updateInventoryGrid(); return gameState.coins; },
     spendCoins: (n) => { syncChat(); n = Math.round(n || 0); if ((gameState.coins || 0) < n) return false; gameState.coins -= n; saveGameState(); updateInventoryGrid(); return true; },
-    refresh: () => { loadGameState(getContext().chatId); updateInventoryGrid(); }
+    refresh: () => { loadGameState(getContext().chatId); updateInventoryGrid(); },
+    pending: () => pendingItems.map(p => ({ ...p })),
+    removePending: (key) => removePendingByKey(key),
+    consumePendingText: () => consumePendingText(),
+    clearPending: () => clearPending(),
+    itemIcon: (type) => pendingItemIcon(type)
 };
 
 // ------------------------------------------------------------
