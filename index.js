@@ -420,7 +420,7 @@ async function useConsumable(item, index) {
         return;
     }
     // otherwise ask the model whether it can be eaten/drunk and what it does
-    if (!settings.apiKey) { toastr.warning(t('tc_err')); return; }
+    if (!hasApiAccess()) { toastr.warning(t('tc_err')); return; }
     const myChat = currentChatId;
     toastr.info(t('uc_checking'));
     try {
@@ -446,7 +446,7 @@ Respond strictly JSON: {"is_consumable": true/false, "heal": 0, "food": 0, "buff
     } catch (e) { toastr.error(t('tc_err')); }
 }
 async function convertToCoins(item, index) {
-    if (!settings.apiKey) { toastr.warning(t('tc_err')); return; }
+    if (!hasApiAccess()) { toastr.warning(t('tc_err')); return; }
     const myChat = currentChatId;
     toastr.info(t('tc_checking'));
     try {
@@ -646,22 +646,64 @@ function wantsStrictJson(url) {
     if (settings.strictJson === false) return false;
     return !isLocalEndpoint(url);
 }
+const KEY_SOURCES = ['rpg_info_box', 'rpg_status_bar', 'tavern_bonds_engine', 'rpg_living_scene', 'rpg_phone', 'rpg_diary', 'rpg_map_engine', 'rpg_map', 'rpg_dungeons', 'rpg_codex', 'tavern_doors'];
+function isViaEndpoint(url) {
+    return /^https:\/\/tavern-suite\.invalid\b/i.test(String(url || '').trim());
+}
+function borrowedApi() {
+    for (const src of KEY_SOURCES) {
+        if (src === MODULE_NAME) continue;
+        try {
+            const x = extension_settings[src];
+            if (!x) continue;
+            const u = String(x.baseUrl || '').trim();
+            const k = String(x.apiKey || '').trim();
+            const m = String(x.model || '').trim();
+            if (u && (isLocalEndpoint(u) || isViaEndpoint(u))) {
+                return { url: normalizeBase(u), key: k || (isViaEndpoint(u) ? 'tavern-suite' : 'local'), model: m };
+            }
+            if (k && m) {
+                return { url: normalizeBase(u) || 'https://openrouter.ai/api/v1', key: k, model: m };
+            }
+        } catch (e) { /* broken neighbour settings must not break us */ }
+    }
+    return { url: '', key: '', model: '' };
+}
+function apiConf() {
+    const ownUrl = String(settings.baseUrl || '').trim();
+    const ownKey = String(settings.apiKey || '').trim();
+    const ownModel = String(settings.model || '').trim();
+    const isDefaultCloud = !ownUrl || normalizeBase(ownUrl).toLowerCase() === 'https://openrouter.ai/api/v1';
+    if (ownUrl && (isLocalEndpoint(ownUrl) || isViaEndpoint(ownUrl))) {
+        return { url: normalizeBase(ownUrl), key: ownKey || (isViaEndpoint(ownUrl) ? 'tavern-suite' : 'local'), model: ownModel };
+    }
+    if (ownKey) {
+        return { url: normalizeBase(ownUrl) || 'https://openrouter.ai/api/v1', key: ownKey, model: ownModel };
+    }
+    if (isDefaultCloud) {
+        const b = borrowedApi();
+        if (b.key) return b;
+    }
+    return { url: normalizeBase(ownUrl) || 'https://openrouter.ai/api/v1', key: '', model: ownModel };
+}
+function hasApiAccess() { return !!apiConf().key; }
 
 /* Raised across the board. Reasoning models spend part of the budget thinking before
    they write anything, so a limit that used to be comfortable now cuts the answer in
    half — the event text arrives without its ending. Unused budget costs nothing: only
    what is actually generated is billed, so a ceiling that is never reached is free. */
 async function callAI(systemPrompt, userPrompt, maxTokens = 3000) {
-    if (!settings.apiKey) throw new Error("API key is not set!");
-    let endpointUrl = (normalizeBase(settings.baseUrl) || 'https://openrouter.ai/api/v1') + '/chat/completions';
+    const conf = apiConf();
+    if (!conf.key) throw new Error("API key is not set!");
+    let endpointUrl = conf.url + '/chat/completions';
     
     for (let i=0; i<2; i++) {
         try {
             const response = await fetch(endpointUrl, {
                 method: 'POST',
-                headers: { 'Authorization': `Bearer ${settings.apiKey.trim()}`, 'Content-Type': 'application/json' },
+                headers: { 'Authorization': `Bearer ${conf.key.trim()}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    model: settings.model,
+                    model: conf.model,
                     messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
                     temperature: settings.temperature,
                     // Without an explicit cap many providers (OpenRouter, free models) apply a tiny
